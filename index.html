@@ -217,7 +217,22 @@
 
 </div>
 
-<script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-app.js';
+import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot } from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyA_vaUfbQYdnn_ToBMrWT0IrDOiyABCatA",
+  authDomain: "burgerguide-5b9d8.firebaseapp.com",
+  projectId: "burgerguide-5b9d8",
+  storageBucket: "burgerguide-5b9d8.firebasestorage.app",
+  messagingSenderId: "369211270500",
+  appId: "1:369211270500:web:c787299cdaa4d160cbc671"
+};
+const firebaseApp = initializeApp(firebaseConfig);
+const db = getFirestore(firebaseApp);
+const entriesCol = collection(db, 'burgerEntries');
+
 const DEFAULT_CRITERIA = ["Patty", "Bun", "Sauce", "Flavour balance", "Value for money", "Ambience", "Fries"];
 let criteria = [...DEFAULT_CRITERIA];
 let ratings = {};
@@ -272,30 +287,20 @@ function resetForm(){
   renderCriteriaForm();
 }
 
-function loadEntries(){
-  try{
-    const raw = localStorage.getItem('burger-entries');
-    entries = raw ? JSON.parse(raw) : [];
-  }catch(e){
-    entries = [];
-  }
-  render();
-}
-
-function persist(){
-  try{
-    localStorage.setItem('burger-entries', JSON.stringify(entries));
-  }catch(e){
-    console.error('Save error', e);
-  }
+function subscribeEntries(){
+  onSnapshot(entriesCol, (snapshot) => {
+    entries = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    render();
+  }, (err) => {
+    console.error('Sync error', err);
+  });
 }
 
 async function saveEntry(){
   const name = document.getElementById('f-name').value.trim();
   if(!name){ document.getElementById('f-name').focus(); return; }
 
-  const entry = {
-    id: editingId || (Date.now().toString(36) + Math.random().toString(36).slice(2,6)),
+  const data = {
     name,
     area: document.getElementById('f-area').value.trim(),
     order: document.getElementById('f-order').value.trim(),
@@ -306,14 +311,16 @@ async function saveEntry(){
     ratings: {...ratings}
   };
 
-  if(editingId){
-    entries = entries.map(e => e.id === editingId ? entry : e);
-  }else{
-    entries.push(entry);
+  try{
+    if(editingId){
+      await updateDoc(doc(db, 'burgerEntries', editingId), data);
+    }else{
+      await addDoc(entriesCol, data);
+    }
+  }catch(e){
+    console.error('Save error', e);
   }
-  await persist();
   cancelEdit();
-  render();
 }
 
 function editEntry(id){
@@ -344,9 +351,11 @@ function cancelEdit(){
 }
 
 async function deleteEntry(id){
-  entries = entries.filter(e => e.id !== id);
-  await persist();
-  render();
+  try{
+    await deleteDoc(doc(db, 'burgerEntries', id));
+  }catch(e){
+    console.error('Delete error', e);
+  }
 }
 
 function render(){
@@ -402,7 +411,15 @@ function escapeHtml(str){
 }
 
 resetForm();
-loadEntries();
+subscribeEntries();
+
+window.setStar = setStar;
+window.addCriterion = addCriterion;
+window.saveEntry = saveEntry;
+window.cancelEdit = cancelEdit;
+window.editEntry = editEntry;
+window.deleteEntry = deleteEntry;
+window.render = render;
 </script>
 </body>
 </html>
